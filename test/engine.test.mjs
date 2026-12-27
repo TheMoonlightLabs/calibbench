@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { scoreForecasts, backtestStrategy, clampProb, scoreCopyability } from "../src/engine.mjs";
+import { handleCalibBenchRequest } from "../src/worker_handler.mjs";
 import { SAMPLE_DATASET } from "../src/feeds.mjs";
 
 test("clampProb bounds extreme probabilities and rejects non-finite values", () => {
@@ -56,4 +57,27 @@ test("scoreCopyability ranks high-hold calibrated traders above sub-second HFT b
   assert.equal(ranked[0].wallet, "0xMACRO_QUANT");
   assert.equal(ranked[0].verdict, "copyable");
   assert.equal(ranked[1].verdict, "hft_uncopyable");
+});
+
+test("handleCalibBenchRequest scores forecasts via POST /v1/calibbench/score", async () => {
+  const req = new Request("https://example.com/v1/calibbench/score", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ records: SAMPLE_DATASET })
+  });
+  const res = await handleCalibBenchRequest(req);
+  assert.equal(res.status, 200);
+  const json = await res.json();
+  assert.equal(json.ok, true);
+  assert.equal(json.result.beatsMarketBrier, true);
+});
+
+test("handleCalibBenchRequest rejects oversized or invalid payloads cleanly", async () => {
+  const req = new Request("https://example.com/v1/calibbench/score", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ records: [] })
+  });
+  const res = await handleCalibBenchRequest(req);
+  assert.equal(res.status, 400);
 });
