@@ -1,0 +1,15 @@
+# CalibBench
+
+> Zero-dependency empirical prediction-market calibration scorer & adverse-selection Kelly backtester (Node.js 22+ CLI + interactive public GitHub Pages dashboard).
+
+## Live URLs
+- Interactive Dashboard: https://themoonlightlabs.github.io/calibbench/
+- Canvas Calibration Curve Explorer: https://themoonlightlabs.github.io/calibbench/calibration.html
+- GitHub Repository: https://github.com/TheMoonlightLabs/calibbench
+- Reusable SKILL.md: https://raw.githubusercontent.com/TheMoonlightLabs/calibbench/master/SKILL.md
+
+## Capabilities
+- `score`: Brier Score, Brier Skill Score (BSS vs market-implied probability), Log-Loss gain, Expected Calibration Error (ECE), 10-bucket reliability diagram, and Skill-vs-Luck PnL decomposition.
+- `backtest` / `compare-orders`: Adverse-selection resting limit-order vs market-order fractional Kelly backtester with p95 order latency slippage modeling (`800ms -> 2,244ms`).
+- `scoreCopyability`: Profitability x Copyability wallet scoring filtering out sub-60s HFT noise.
+- Zero-key live connectors for Polymarket Gamma API (`gamma-api.polymarket.com`) and Coinbase Spot (`api.coinbase.com`).
