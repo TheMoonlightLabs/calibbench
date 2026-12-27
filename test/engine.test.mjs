@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreForecasts, backtestStrategy, clampProb, scoreCopyability } from "../src/engine.mjs";
+import { scoreForecasts, backtestStrategy, clampProb, scoreCopyability, rollingWalkForwardBrier } from "../src/engine.mjs";
 import { handleCalibBenchRequest } from "../src/worker_handler.mjs";
 import { SAMPLE_DATASET } from "../src/feeds.mjs";
 
@@ -80,4 +80,45 @@ test("handleCalibBenchRequest rejects oversized or invalid payloads cleanly", as
   });
   const res = await handleCalibBenchRequest(req);
   assert.equal(res.status, 400);
+});
+
+test("rollingWalkForwardBrier calculates sequential windows and detects calibration drift", () => {
+  const res = rollingWalkForwardBrier(SAMPLE_DATASET, { windowSize: 10, step: 2 });
+  assert.equal(res.totalRecords, 30);
+  assert.equal(res.windowSize, 10);
+  assert.equal(res.step, 2);
+  assert.ok(res.windowCount > 5);
+  assert.equal(res.windows.length, res.windowCount);
+  assert.equal(typeof res.driftStatus, "string");
+  assert.ok(["stable", "improving", "decaying"].includes(res.driftStatus));
+  assert.ok(typeof res.driftDelta === "number");
+  assert.ok(typeof res.summary.avgBss === "number");
+
+  // First window properties
+  const w0 = res.windows[0];
+  assert.equal(w0.startIndex, 0);
+  assert.equal(w0.endIndex, 9);
+  assert.ok(w0.modelBrier > 0);
+  assert.ok(w0.marketBrier > 0);
+});
+
+test("rollingWalkForwardBrier validates inputs and window boundaries", () => {
+  assert.throws(() => rollingWalkForwardBrier([], { windowSize: 5 }), /non-empty/);
+  assert.throws(() => rollingWalkForwardBrier(SAMPLE_DATASET, { windowSize: 1 }), RangeError);
+  assert.throws(() => rollingWalkForwardBrier(SAMPLE_DATASET, { windowSize: 50 }), RangeError);
+  assert.throws(() => rollingWalkForwardBrier(SAMPLE_DATASET, { windowSize: 10, step: 0 }), RangeError);
+});
+
+test("handleCalibBenchRequest handles POST /v1/calibbench/rolling-brier", async () => {
+  const req = new Request("https://example.com/v1/calibbench/rolling-brier", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ records: SAMPLE_DATASET, windowSize: 10, step: 2 })
+  });
+  const res = await handleCalibBenchRequest(req);
+  assert.equal(res.status, 200);
+  const json = await res.json();
+  assert.equal(json.ok, true);
+  assert.ok(json.result.windowCount > 0);
+  assert.equal(json.result.windowSize, 10);
 });
