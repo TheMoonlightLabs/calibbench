@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreForecasts, backtestStrategy, clampProb } from "../src/engine.mjs";
+import { scoreForecasts, backtestStrategy, clampProb, scoreCopyability } from "../src/engine.mjs";
 import { SAMPLE_DATASET } from "../src/feeds.mjs";
 
 test("clampProb bounds extreme probabilities and rejects non-finite values", () => {
@@ -40,4 +40,20 @@ test("backtestStrategy respects minEdge filter and skips low-edge trades", () =>
   const tight = backtestStrategy(SAMPLE_DATASET, { minEdge: 0.15 });
   assert.ok(tight.tradesSkipped > 0);
   assert.equal(tight.tradesTaken + tight.tradesSkipped, SAMPLE_DATASET.length);
+});
+
+test("backtestStrategy models p95 latency slippage drag (800ms vs 2244ms)", () => {
+  const fast = backtestStrategy(SAMPLE_DATASET, { orderType: "market", orderLatencyMs: 800 });
+  const slow = backtestStrategy(SAMPLE_DATASET, { orderType: "market", orderLatencyMs: 2244 });
+  assert.ok(slow.totalReturnPct < fast.totalReturnPct, "higher order latency should reduce net return");
+});
+
+test("scoreCopyability ranks high-hold calibrated traders above sub-second HFT bots", () => {
+  const ranked = scoreCopyability([
+    { wallet: "0xHFT_BOT", roiPct: 120, avgHoldSec: 4, tradesCount: 400, brierSkillScore: 0.02, maxDrawdownPct: 5 },
+    { wallet: "0xMACRO_QUANT", roiPct: 45, avgHoldSec: 14400, tradesCount: 80, brierSkillScore: 0.18, maxDrawdownPct: 10 }
+  ]);
+  assert.equal(ranked[0].wallet, "0xMACRO_QUANT");
+  assert.equal(ranked[0].verdict, "copyable");
+  assert.equal(ranked[1].verdict, "hft_uncopyable");
 });
