@@ -24,6 +24,9 @@ node src/cli.mjs fetch-polymarket --limit 10
 # Fetch live BTC-USD spot price from Coinbase
 node src/cli.mjs fetch-btc --pair BTC-USD
 
+# Calculate rolling walk-forward Brier scores & calibration drift
+node src/cli.mjs rolling-brier [--input forecasts.json] [--window 10] [--step 1]
+
 # Run unit tests
 node --test test/engine.test.mjs
 ```

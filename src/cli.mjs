@@ -11,7 +11,7 @@
  */
 
 import fs from "node:fs";
-import { scoreForecasts, backtestStrategy } from "./engine.mjs";
+import { scoreForecasts, backtestStrategy, rollingWalkForwardBrier } from "./engine.mjs";
 import { fetchPolymarketMarkets, fetchCoinbaseSpot, SAMPLE_DATASET } from "./feeds.mjs";
 
 function parseArgs(argv) {
@@ -69,6 +69,15 @@ async function main() {
     return;
   }
 
+  if (cmd === "rolling-brier") {
+    const records = loadRecords(args.input);
+    const windowSize = args.window !== undefined ? Number(args.window) : 10;
+    const step = args.step !== undefined ? Number(args.step) : 1;
+    const res = rollingWalkForwardBrier(records, { windowSize, step });
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
   if (cmd === "compare-orders") {
     const records = loadRecords(args.input);
     const kellyFraction = args.kelly !== undefined ? Number(args.kelly) : 0.25;
@@ -104,12 +113,13 @@ async function main() {
     return;
   }
 
-  console.log(`CalibBench v0.1.0 — Prediction-Market Calibration & Adverse-Selection Backtester
+  console.log(`CalibBench v0.2.3 — Prediction-Market Calibration & Adverse-Selection Backtester
 
 Commands:
   score            [--input file.json] [--fee 0.02] [--bins 10]
   backtest         [--input file.json] [--kelly 0.25] [--order market|limit]
   compare-orders   [--input file.json] [--kelly 0.25]
+  rolling-brier    [--input file.json] [--window 10] [--step 1]
   fetch-polymarket [--closed] [--limit 10]
   fetch-btc        [--pair BTC-USD]`);
 }

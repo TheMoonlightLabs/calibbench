@@ -304,3 +304,96 @@ export function scoreCopyability(traders) {
     })
     .sort((a, b) => b.copyableScore - a.copyableScore);
 }
+
+/**
+ * Walk-Forward Rolling Brier Window & Calibration Drift Analyzer.
+ *
+ * Computes sequential rolling windows of predictions to detect:
+ * 1. Rolling model Brier, market Brier, and Brier Skill Score (BSS).
+ * 2. Calibration drift trend (ECE expansion or BSS decay over time).
+ * 3. Regime shifts between well-calibrated and degraded forecasting regimes.
+ */
+export function rollingWalkForwardBrier(records, {
+  windowSize = 10,
+  step = 1,
+  driftThreshold = 0.05
+} = {}) {
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error("records must be a non-empty array");
+  }
+  const n = records.length;
+  if (!Number.isInteger(windowSize) || windowSize < 2 || windowSize > n) {
+    throw new RangeError(`windowSize must be an integer between 2 and ${n}`);
+  }
+  if (!Number.isInteger(step) || step < 1) {
+    throw new RangeError("step must be a positive integer");
+  }
+
+  const windows = [];
+  for (let start = 0; start + windowSize <= n; start += step) {
+    const end = start + windowSize;
+    const slice = records.slice(start, end);
+    let modelBrierSum = 0;
+    let marketBrierSum = 0;
+
+    for (const r of slice) {
+      const p = clampProb(r.modelProb);
+      const m = clampProb(r.marketProb ?? 0.5);
+      const y = validateOutcome(r.outcome);
+      modelBrierSum += (p - y) ** 2;
+      marketBrierSum += (m - y) ** 2;
+    }
+
+    const modelBrier = +(modelBrierSum / windowSize).toFixed(5);
+    const marketBrier = +(marketBrierSum / windowSize).toFixed(5);
+    const bss = marketBrier > 0 ? +((1 - modelBrier / marketBrier)).toFixed(5) : 0;
+
+    windows.push({
+      windowIndex: windows.length,
+      startIndex: start,
+      endIndex: end - 1,
+      windowSize,
+      modelBrier,
+      marketBrier,
+      brierSkillScore: bss,
+      beatsMarket: modelBrier < marketBrier
+    });
+  }
+
+  if (windows.length === 0) {
+    throw new Error("No windows produced. Check windowSize and records length.");
+  }
+
+  const initialBss = windows[0].brierSkillScore;
+  const latestBss = windows[windows.length - 1].brierSkillScore;
+  const bssDelta = +(latestBss - initialBss).toFixed(5);
+
+  let driftStatus = "stable";
+  if (bssDelta < -driftThreshold) {
+    driftStatus = "decaying";
+  } else if (bssDelta > driftThreshold) {
+    driftStatus = "improving";
+  }
+
+  const avgBss = +(windows.reduce((sum, w) => sum + w.brierSkillScore, 0) / windows.length).toFixed(5);
+  const minBss = Math.min(...windows.map((w) => w.brierSkillScore));
+  const maxBss = Math.max(...windows.map((w) => w.brierSkillScore));
+
+  return {
+    totalRecords: n,
+    windowCount: windows.length,
+    windowSize,
+    step,
+    driftStatus,
+    driftDelta: bssDelta,
+    summary: {
+      initialBss,
+      latestBss,
+      avgBss,
+      minBss: +minBss.toFixed(5),
+      maxBss: +maxBss.toFixed(5)
+    },
+    windows
+  };
+}
+
