@@ -167,7 +167,9 @@ export function backtestStrategy(records, {
   limitSpreadDiscount = 0.015,
   adverseFillWinRate = 0.50,
   adverseFillLossRate = 0.96,
-  maxBetFraction = 0.10
+  maxBetFraction = 0.10,
+  orderLatencyMs = 800,
+  latencySlippagePerSec = 0.004
 } = {}) {
   if (!Array.isArray(records) || records.length === 0) {
     throw new Error("records must be a non-empty array");
@@ -194,9 +196,10 @@ export function backtestStrategy(records, {
 
     const buyYes = p >= m;
     const rawPrice = buyYes ? m : (1 - m);
+    const latencySlip = Math.max(0, (orderLatencyMs / 1000) * latencySlippagePerSec);
     const entryPrice = orderType === "limit"
       ? Math.max(0.01, rawPrice - limitSpreadDiscount)
-      : rawPrice;
+      : Math.min(0.99, rawPrice + latencySlip);
     const winProb = buyYes ? p : (1 - p);
     const edge = winProb - entryPrice;
 
@@ -264,6 +267,40 @@ export function backtestStrategy(records, {
     tradesSkipped,
     fillRate: tradesTaken ? +(tradesFilled / tradesTaken).toFixed(4) : 0,
     winRate: tradesFilled ? +(wins / tradesFilled).toFixed(4) : 0,
+    orderLatencyMs,
     equityCurve
   };
+}
+
+/**
+ * Profitability x Copyability Wallet Scorer (addresses the 85k-wallet Polymarket
+ * leaderboard HFT-noise gap: high PnL from sub-second arb is uncopyable).
+ *
+ * Input: [{ wallet, roiPct, avgHoldSec, tradesCount, brierSkillScore, maxDrawdownPct }]
+ */
+export function scoreCopyability(traders) {
+  if (!Array.isArray(traders) || traders.length === 0) {
+    throw new Error("traders must be a non-empty array");
+  }
+  return traders
+    .map((t) => {
+      const holdSec = Math.max(0, Number(t.avgHoldSec) || 0);
+      // Sub-60s HFT bots have near-zero copyability; >= 3600s (1h+) approaches 1.0
+      const holdFactor = Math.min(1, Math.log10(1 + holdSec) / Math.log10(3601));
+      const sampleFactor = Math.min(1, Math.sqrt((Number(t.tradesCount) || 0) / 50));
+      const ddPenalty = Math.max(0.1, 1 - (Number(t.maxDrawdownPct) || 0) / 100);
+      const bssBoost = Math.max(0, 1 + (Number(t.brierSkillScore) || 0) * 2);
+      const roi = Number(t.roiPct) || 0;
+      const copyability = +(holdFactor * sampleFactor * ddPenalty).toFixed(4);
+      const copyableScore = +(Math.max(0, roi) * copyability * bssBoost).toFixed(2);
+      return {
+        wallet: String(t.wallet),
+        roiPct: roi,
+        avgHoldSec: holdSec,
+        copyability,
+        copyableScore,
+        verdict: copyability >= 0.6 && roi > 0 ? "copyable" : holdSec < 60 ? "hft_uncopyable" : "noisy"
+      };
+    })
+    .sort((a, b) => b.copyableScore - a.copyableScore);
 }
