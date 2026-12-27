@@ -120,6 +120,14 @@
     </div>
 
     <div class="card" style="margin-bottom:22px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0;">Walk-Forward Rolling Brier Window &amp; Calibration Drift (Window: 10 Trades)</h3>
+        <span id="driftBadge" style="font-family:ui-monospace, monospace; font-size:12px; padding:4px 10px; border-radius:6px; background:#1e293b; color:#94a3b8;">Drift Status: —</span>
+      </div>
+      <svg id="wfSvg" viewBox="0 0 880 200" style="width:100%; height:auto; background:rgba(0,0,0,0.2); border-radius:8px;"></svg>
+    </div>
+
+    <div class="card" style="margin-bottom:22px;">
       <h3 style="margin-top:0;">Forecasts Dataset (JSON — Edit or Paste Your Own Trades)</h3>
       <textarea id="dataInput"></textarea>
     </div>
@@ -278,6 +286,60 @@
         <text x="42" y="20" fill="#34d399" font-size="11">Market Orders ($${mkt.finalBank.toFixed(0)})</text>
         <text x="210" y="20" fill="#f87171" font-size="11">Resting Limit Orders ($${lim.finalBank.toFixed(0)})</text>
       `;
+
+      // Walk-Forward Rolling Brier SVG
+      const wSize = Math.min(10, Math.max(2, Math.floor(records.length / 2)));
+      const wfWindows = [];
+      for (let i = 0; i + wSize <= records.length; i++) {
+        const slice = records.slice(i, i + wSize);
+        let mSum = 0, mktSum = 0;
+        for (const r of slice) {
+          const p = clamp(r.modelProb), m = clamp(r.marketProb), y = r.outcome ? 1 : 0;
+          mSum += (p - y) ** 2;
+          mktSum += (m - y) ** 2;
+        }
+        const mb = mSum / wSize, mkb = mktSum / wSize;
+        const bss = mkb > 0 ? 1 - mb / mkb : 0;
+        wfWindows.push({ idx: i, mb, mkb, bss });
+      }
+
+      if (wfWindows.length > 0) {
+        const wfSvg = document.getElementById("wfSvg");
+        const bssVals = wfWindows.map(w => w.bss);
+        const minBss = Math.min(-0.1, ...bssVals), maxBss = Math.max(0.4, ...bssVals);
+        const span = maxBss - minBss || 1;
+        const toWfX = (idx) => 50 + (idx / Math.max(1, wfWindows.length - 1)) * 790;
+        const toWfY = (val) => 170 - ((val - minBss) / span) * 140;
+        const zeroY = toWfY(0);
+
+        const bssPath = wfWindows.map((w, i) => `${i === 0 ? "M" : "L"}${toWfX(i).toFixed(1)},${toWfY(w.bss).toFixed(1)}`).join(" ");
+        const firstBss = wfWindows[0].bss, lastBss = wfWindows[wfWindows.length - 1].bss;
+        const delta = lastBss - firstBss;
+        const badge = document.getElementById("driftBadge");
+        if (delta < -0.05) {
+          badge.textContent = `Regime Drift: DECAYING (BSS ${(delta * 100).toFixed(1)}%)`;
+          badge.style.color = "#f87171";
+          badge.style.background = "rgba(239, 68, 68, 0.15)";
+        } else if (delta > 0.05) {
+          badge.textContent = `Regime Drift: IMPROVING (+${(delta * 100).toFixed(1)}%)`;
+          badge.style.color = "#34d399";
+          badge.style.background = "rgba(16, 185, 129, 0.15)";
+        } else {
+          badge.textContent = `Regime Drift: STABLE (BSS ${(delta * 100).toFixed(1)}%)`;
+          badge.style.color = "#38bdf8";
+          badge.style.background = "rgba(56, 189, 248, 0.15)";
+        }
+
+        wfSvg.innerHTML = `
+          <line x1="50" y1="${zeroY.toFixed(1)}" x2="840" y2="${zeroY.toFixed(1)}" stroke="#475569" stroke-dasharray="3 3"/>
+          <line x1="50" y1="20" x2="50" y2="175" stroke="#334155"/>
+          <line x1="50" y1="175" x2="840" y2="175" stroke="#334155"/>
+          <path d="${bssPath}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+          ${wfWindows.map((w, i) => `<circle cx="${toWfX(i).toFixed(1)}" cy="${toWfY(w.bss).toFixed(1)}" r="3" fill="#38bdf8"/>`).join("")}
+          <text x="56" y="28" fill="#38bdf8" font-size="11">Rolling Brier Skill Score (Window=${wSize})</text>
+          <text x="740" y="${(zeroY - 6).toFixed(1)}" fill="#64748b" font-size="10">Zero Skill Baseline</text>
+        `;
+      }
     }
 
     document.getElementById("runBtn").addEventListener("click", render);
