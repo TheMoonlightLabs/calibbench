@@ -1,0 +1,24 @@
+{
+  "dataset": "calibbench-empirical-benchmark-v1",
+  "version": "0.1.0",
+  "generated_at": "2026-12-27T01:07:19.717Z",
+  "live_macro_anchor": {
+    "source": "https://an-omar-macropulse.moonlightlabs.workers.dev/v1/regime",
+    "provenance_sha256": "332cc3ae9e360fd69d965373313507f01a14071cbc5e726c25f98a92f82b1bf2",
+    "btc_usd": 49191.79,
+    "eth_usd": 1576.2,
+    "dgs10_pct": 5.02,
+    "dgs2_pct": 4.85,
+    "spread_10y_2y_bps": 17,
+    "fedfunds_pct": 3.88
+  },
+  "baseline_metrics": {
+    "count": 30,
+    "model_brier": 0.1464,
+    "market_brier": 0.1722,
+    "brier_skill_score": 0.1498,
+    "market_order_return_pct": 65.28,
+    "limit_order_return_pct": 28.98,
+    "adverse_selection_drag_pct": 36.3
+  }
+}
