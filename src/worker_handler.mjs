@@ -5,7 +5,7 @@
  * POST /v1/calibbench/backtest, POST /v1/calibbench/copyability).
  */
 
-import { scoreForecasts, backtestStrategy, scoreCopyability } from "./engine.mjs";
+import { scoreForecasts, backtestStrategy, scoreCopyability, rollingWalkForwardBrier } from "./engine.mjs";
 
 const MAX_RECORDS = 5000;
 
@@ -63,7 +63,19 @@ export async function handleCalibBenchRequest(request) {
       return jsonResponse({ ok: true, result });
     }
 
-    return jsonResponse({ ok: false, error: "Unknown CalibBench route; use /score, /backtest, or /copyability" }, 404);
+    if (url.pathname.endsWith("/rolling-brier")) {
+      if (!Array.isArray(body?.records) || body.records.length === 0 || body.records.length > MAX_RECORDS) {
+        return jsonResponse({ ok: false, error: `records must be a non-empty array (max ${MAX_RECORDS})` }, 400);
+      }
+      const result = rollingWalkForwardBrier(body.records, {
+        windowSize: body.windowSize !== undefined ? Number(body.windowSize) : 10,
+        step: body.step !== undefined ? Number(body.step) : 1,
+        driftThreshold: body.driftThreshold !== undefined ? Number(body.driftThreshold) : 0.05
+      });
+      return jsonResponse({ ok: true, result });
+    }
+
+    return jsonResponse({ ok: false, error: "Unknown CalibBench route; use /score, /backtest, /copyability, or /rolling-brier" }, 404);
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message }, 400);
   }
