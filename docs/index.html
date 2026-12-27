@@ -286,12 +286,19 @@
         const res = await fetch("https://gamma-api.polymarket.com/markets?closed=false&limit=8");
         const data = await res.json();
         const tbody = document.getElementById("polyBody");
-        tbody.innerHTML = data.map((m) => {
+        tbody.replaceChildren();
+        for (const m of data) {
           let p = "—";
           try { const arr = JSON.parse(m.outcomePrices || "[]"); if (arr[0] != null) p = (Number(arr[0]) * 100).toFixed(1) + "%"; } catch {}
-          const vol = Number(m.volumeNum || m.volume || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
-          return `<tr><td>${m.question || ""}</td><td>${m.category || ""}</td><td>${p}</td><td>$${vol}</td></tr>`;
-        }).join("");
+          const vol = "$" + Number(m.volumeNum || m.volume || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
+          const tr = document.createElement("tr");
+          for (const val of [String(m.question || ""), String(m.category || ""), p, vol]) {
+            const td = document.createElement("td");
+            td.textContent = val;
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
         document.getElementById("polyCard").style.display = "block";
       } catch (e) {
         alert("Browser CORS or network error fetching Polymarket Gamma API: " + e.message);
